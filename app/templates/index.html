@@ -1,0 +1,718 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RAG-LLM 建筑工程知识问答</title>
+<!-- Markdown 渲染 -->
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<!-- LaTeX 渲染 -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+<!-- 代码高亮 -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11/styles/github-dark.min.css">
+<script src="https://cdn.jsdelivr.net/npm/highlight.js@11/lib/common.min.js"></script>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+    background: #f0f2f5;
+    color: #1a1a2e;
+    min-height: 100vh;
+}
+
+.container {
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 20px;
+}
+
+/* ===== 头部 ===== */
+.header {
+    text-align: center;
+    margin-bottom: 20px;
+}
+.header h1 {
+    font-size: 24px;
+    color: #1a1a2e;
+}
+.header .subtitle {
+    font-size: 13px;
+    color: #888;
+    margin-top: 4px;
+}
+.model-badge {
+    display: inline-block;
+    background: linear-gradient(135deg, #667eea, #764ba2);
+    color: white;
+    padding: 3px 12px;
+    border-radius: 12px;
+    font-size: 12px;
+    margin-top: 8px;
+}
+
+/* ===== 输入区 ===== */
+.input-section {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+#question-input {
+    flex: 1;
+    min-height: 56px;
+    max-height: 120px;
+    padding: 14px 16px;
+    border: 2px solid #e0e0e0;
+    border-radius: 12px;
+    font-size: 15px;
+    resize: none;
+    font-family: inherit;
+    transition: border-color 0.2s;
+    line-height: 1.5;
+}
+#question-input:focus {
+    outline: none;
+    border-color: #667eea;
+}
+#send-btn {
+    width: 72px;
+    min-height: 56px;
+    background: linear-gradient(135deg, #667eea, #764ba2);
+    color: white;
+    border: none;
+    border-radius: 12px;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+#send-btn:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+}
+#send-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+/* ===== 回答区 ===== */
+.answer-section {
+    background: white;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+    overflow: hidden;
+}
+.answer-toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 16px;
+    border-bottom: 1px solid #f0f0f0;
+}
+.sources-toggle {
+    font-size: 12px;
+    color: #888;
+    cursor: pointer;
+}
+.sources-toggle:hover { color: #667eea; }
+.answer-meta {
+    font-size: 11px;
+    color: #aaa;
+}
+#answer-box {
+    padding: 20px 24px;
+    min-height: 600px;
+    max-height: 600px;
+    overflow-y: auto;
+    font-size: 15px;
+    line-height: 1.8;
+}
+#answer-box .placeholder {
+    color: #ccc;
+    text-align: center;
+    margin-top: 60px;
+    font-size: 14px;
+}
+/* Markdown 内容样式 */
+#answer-box h1, #answer-box h2, #answer-box h3 {
+    margin: 16px 0 8px;
+    color: #1a1a2e;
+}
+#answer-box p { margin: 8px 0; }
+#answer-box ul, #answer-box ol { margin: 8px 0 8px 24px; }
+#answer-box code {
+    background: #f5f5f5;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 13px;
+    font-family: "JetBrains Mono", "Fira Code", monospace;
+}
+#answer-box pre {
+    background: #1e1e2e;
+    color: #cdd6f4;
+    padding: 14px;
+    border-radius: 8px;
+    overflow-x: auto;
+    margin: 12px 0;
+}
+#answer-box pre code { background: none; padding: 0; color: inherit; }
+#answer-box blockquote {
+    border-left: 3px solid #667eea;
+    padding-left: 12px;
+    margin: 8px 0;
+    color: #555;
+}
+#answer-box table {
+    border-collapse: collapse;
+    width: 100%;
+    margin: 12px 0;
+}
+#answer-box th, #answer-box td {
+    border: 1px solid #e0e0e0;
+    padding: 8px 12px;
+    text-align: left;
+}
+#answer-box th { background: #f8f8ff; font-weight: 600; }
+
+/* ===== 检索来源面板 ===== */
+.sources-panel {
+    padding: 12px 24px;
+    background: #f8f9ff;
+    border-top: 1px solid #e8e8f0;
+    display: none;
+}
+.sources-panel.show { display: block; }
+.sources-panel h4 {
+    font-size: 12px;
+    color: #888;
+    margin-bottom: 8px;
+}
+.source-item {
+    display: inline-block;
+    background: white;
+    border: 1px solid #e0e0e8;
+    border-radius: 6px;
+    padding: 4px 10px;
+    margin: 2px;
+    font-size: 11px;
+    color: #555;
+}
+.source-item .score {
+    color: #667eea;
+    font-weight: 600;
+}
+
+/* ===== 底部控制栏 ===== */
+.bottom-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 12px;
+}
+.progress-section {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+#progress-bar {
+    width: 150px;
+    height: 6px;
+    background: #e0e0e0;
+    border-radius: 3px;
+    overflow: hidden;
+}
+#progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #667eea, #764ba2);
+    width: 0%;
+    transition: width 0.3s;
+}
+#timer {
+    font-size: 13px;
+    color: #888;
+    font-family: "JetBrains Mono", monospace;
+    min-width: 60px;
+}
+#status-text {
+    font-size: 12px;
+    color: #aaa;
+}
+.action-buttons {
+    display: flex;
+    gap: 8px;
+}
+.action-btn {
+    background: white;
+    border: 1px solid #d0d0d8;
+    border-radius: 8px;
+    padding: 8px 16px;
+    font-size: 13px;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.action-btn:hover {
+    border-color: #667eea;
+    color: #667eea;
+}
+.action-btn.danger:hover {
+    border-color: #e74c3c;
+    color: #e74c3c;
+}
+
+/* ===== 文档管理弹窗 ===== */
+.modal-overlay {
+    display: none;
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(0,0,0,0.4);
+    z-index: 1000;
+    align-items: center;
+    justify-content: center;
+}
+.modal-overlay.show { display: flex; }
+.modal {
+    background: white;
+    border-radius: 16px;
+    width: 560px;
+    max-height: 70vh;
+    overflow: hidden;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.2);
+}
+.modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 16px 24px;
+    border-bottom: 1px solid #f0f0f0;
+}
+.modal-header h3 { font-size: 17px; }
+.modal-close {
+    background: none;
+    border: none;
+    font-size: 20px;
+    cursor: pointer;
+    color: #999;
+    line-height: 1;
+}
+.modal-close:hover { color: #333; }
+.modal-body {
+    padding: 16px 24px;
+    overflow-y: auto;
+    max-height: calc(70vh - 120px);
+}
+.doc-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 14px;
+    border: 1px solid #f0f0f0;
+    border-radius: 8px;
+    margin-bottom: 6px;
+}
+.doc-item .doc-info { flex: 1; }
+.doc-item .doc-name { font-size: 14px; font-weight: 500; }
+.doc-item .doc-meta { font-size: 11px; color: #aaa; margin-top: 2px; }
+.doc-delete {
+    background: none;
+    border: 1px solid #ffd0d0;
+    color: #e74c3c;
+    border-radius: 6px;
+    padding: 4px 10px;
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+.doc-delete:hover { background: #e74c3c; color: white; }
+.empty-state {
+    text-align: center;
+    color: #ccc;
+    padding: 30px;
+    font-size: 14px;
+}
+
+/* ===== 加载动画 ===== */
+.typing-indicator {
+    display: inline-block;
+}
+.typing-indicator span {
+    display: inline-block;
+    width: 6px; height: 6px;
+    background: #667eea;
+    border-radius: 50%;
+    margin: 0 2px;
+    animation: bounce 1.4s infinite ease-in-out both;
+}
+.typing-indicator span:nth-child(1) { animation-delay: -0.32s; }
+.typing-indicator span:nth-child(2) { animation-delay: -0.16s; }
+@keyframes bounce {
+    0%, 80%, 100% { transform: scale(0); }
+    40% { transform: scale(1); }
+}
+
+/* 光标 */
+.cursor::after {
+    content: '▋';
+    color: #667eea;
+    animation: blink 1s infinite;
+}
+@keyframes blink { 50% { opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="container">
+    <!-- 头部 -->
+    <div class="header">
+        <h1>🏗️ 建筑工程规范知识问答</h1>
+        <div class="subtitle">本地检索 + 在线大模型 · 精确引用标准号和条文号</div>
+        <div class="model-badge" id="model-badge">加载中...</div>
+    </div>
+
+    <!-- 输入区 -->
+    <div class="input-section">
+        <textarea id="question-input" placeholder="输入你的问题，如：检验批的划分依据是什么？" rows="2"></textarea>
+        <button id="send-btn" onclick="sendQuestion()">Send</button>
+    </div>
+
+    <!-- 回答区 -->
+    <div class="answer-section">
+        <div class="answer-toolbar">
+            <span class="sources-toggle" id="sources-toggle" onclick="toggleSources()" style="visibility:hidden;">
+                📋 检索来源
+            </span>
+            <span class="answer-meta" id="answer-meta"></span>
+        </div>
+        <div id="answer-box">
+            <div class="placeholder">💡 在上方输入问题，获取基于规范条文的精确回答</div>
+        </div>
+        <div class="sources-panel" id="sources-panel">
+            <h4>检索到的参考条文：</h4>
+            <div id="sources-list"></div>
+        </div>
+    </div>
+
+    <!-- 底部控制栏 -->
+    <div class="bottom-bar">
+        <div class="progress-section">
+            <div id="progress-bar"><div id="progress-fill"></div></div>
+            <span id="timer">0.0s</span>
+            <span id="status-text"></span>
+        </div>
+        <div class="action-buttons">
+            <button class="action-btn" onclick="document.getElementById('file-input').click()">
+                ➕ Add
+            </button>
+            <input type="file" id="file-input" multiple accept=".txt,.md,.csv,.markdown" style="display:none;" onchange="uploadFiles(this.files)">
+            <button class="action-btn" onclick="openManage()">
+                📁 Manage
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- 文档管理弹窗 -->
+<div class="modal-overlay" id="manage-modal">
+    <div class="modal">
+        <div class="modal-header">
+            <h3>📁 知识库文档管理</h3>
+            <button class="modal-close" onclick="closeManage()">&times;</button>
+        </div>
+        <div class="modal-body" id="doc-list">
+            <div class="empty-state">加载中...</div>
+        </div>
+    </div>
+</div>
+
+<script>
+// ============================================================
+// 全局状态
+// ============================================================
+let isResponding = false;
+let timerInterval = null;
+let startTime = 0;
+let currentAnswer = '';
+
+// ============================================================
+// Markdown + LaTeX 渲染
+// ============================================================
+function renderContent(text, targetEl) {
+    // 先用 marked 解析 markdown
+    const html = marked.parse(text);
+    targetEl.innerHTML = html;
+
+    // 然后渲染 LaTeX
+    if (typeof renderMathInElement !== 'undefined') {
+        renderMathInElement(targetEl, {
+            delimiters: [
+                {left: '$$', right: '$$', display: true},
+                {left: '$', right: '$', display: false},
+                {left: '\\(', right: '\\)', display: false},
+                {left: '\\[', right: '\\]', display: true},
+            ],
+            throwOnError: false,
+        });
+    }
+
+    // 代码高亮
+    if (typeof hljs !== 'undefined') {
+        targetEl.querySelectorAll('pre code').forEach(block => {
+            hljs.highlightElement(block);
+        });
+    }
+}
+
+// ============================================================
+// 发送问题
+// ============================================================
+async function sendQuestion() {
+    const input = document.getElementById('question-input');
+    const question = input.value.trim();
+    if (!question || isResponding) return;
+
+    isResponding = true;
+    currentAnswer = '';
+    const sendBtn = document.getElementById('send-btn');
+    sendBtn.disabled = true;
+    sendBtn.textContent = '...';
+
+    const answerBox = document.getElementById('answer-box');
+    answerBox.innerHTML = '<div class="typing-indicator"><span></span><span></span><span></span></div>';
+
+    // 重置 UI
+    document.getElementById('sources-toggle').style.visibility = 'hidden';
+    document.getElementById('sources-panel').classList.remove('show');
+    document.getElementById('answer-meta').textContent = '';
+    document.getElementById('status-text').textContent = '';
+    document.getElementById('progress-fill').style.width = '0%';
+
+    // 计时器
+    startTime = Date.now();
+    timerInterval = setInterval(() => {
+        const elapsed = (Date.now() - startTime) / 1000;
+        document.getElementById('timer').textContent = elapsed.toFixed(1) + 's';
+    }, 100);
+
+    try {
+        const resp = await fetch('/api/chat', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({question: question}),
+        });
+
+        const reader = resp.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        let phase = 'retrieval';
+
+        while (true) {
+            const {done, value} = await reader.read();
+            if (done) break;
+
+            buffer += decoder.decode(value, {stream: true});
+            const lines = buffer.split('\n');
+            buffer = lines.pop();
+
+            for (const line of lines) {
+                if (!line.startsWith('data: ')) continue;
+                try {
+                    const data = JSON.parse(line.substring(6));
+
+                    if (data.type === 'status') {
+                        document.getElementById('status-text').textContent = data.message;
+                        if (data.message.includes('检索')) {
+                            document.getElementById('progress-fill').style.width = '20%';
+                        } else if (data.message.includes('生成')) {
+                            document.getElementById('progress-fill').style.width = '50%';
+                            phase = 'generation';
+                        }
+                    }
+
+                    if (data.type === 'retrieval') {
+                        document.getElementById('progress-fill').style.width = '30%';
+                        // 显示来源
+                        const toggle = document.getElementById('sources-toggle');
+                        toggle.style.visibility = 'visible';
+                        const list = document.getElementById('sources-list');
+                        list.innerHTML = data.sources.map(s =>
+                            `<span class="source-item">📄 ${s.source} <span class="score">${s.score.toFixed(2)}</span></span>`
+                        ).join('');
+                        document.getElementById('answer-meta').textContent = `检索耗时 ${data.time}s · ${data.sources.length} 条参考`;
+                    }
+
+                    if (data.type === 'chunk') {
+                        if (phase === 'generation') {
+                            document.getElementById('progress-fill').style.width = '70%';
+                        }
+                        currentAnswer += data.content;
+                        answerBox.innerHTML = '';
+                        const div = document.createElement('div');
+                        div.className = 'cursor';
+                        renderContent(currentAnswer, div);
+                        answerBox.appendChild(div);
+                        answerBox.scrollTop = answerBox.scrollHeight;
+                    }
+
+                    if (data.type === 'error') {
+                        answerBox.innerHTML = `<p style="color:#e74c3c;">❌ ${data.message}</p>`;
+                    }
+
+                    if (data.type === 'answer_done') {
+                        currentAnswer = data.full_content || currentAnswer;
+                        answerBox.innerHTML = '';
+                        renderContent(currentAnswer, answerBox);
+                        document.getElementById('progress-fill').style.width = '100%';
+                    }
+
+                    if (data.type === 'done') {
+                        document.getElementById('progress-fill').style.width = '100%';
+                        document.getElementById('status-text').textContent = `✅ 完成 · 总耗时 ${data.total_time}s`;
+                        document.getElementById('answer-meta').textContent =
+                            document.getElementById('answer-meta').textContent.split('·')[0] + `· 总耗时 ${data.total_time}s`;
+                    }
+
+                } catch (e) { /* ignore parse errors */ }
+            }
+        }
+    } catch (e) {
+        answerBox.innerHTML = `<p style="color:#e74c3c;">❌ 请求失败: ${e.message}</p>`;
+    } finally {
+        clearInterval(timerInterval);
+        const elapsed = (Date.now() - startTime) / 1000;
+        document.getElementById('timer').textContent = elapsed.toFixed(1) + 's';
+        isResponding = false;
+        sendBtn.disabled = false;
+        sendBtn.textContent = 'Send';
+    }
+}
+
+// ============================================================
+// 检索来源面板
+// ============================================================
+function toggleSources() {
+    document.getElementById('sources-panel').classList.toggle('show');
+}
+
+// ============================================================
+// 文件上传
+// ============================================================
+async function uploadFiles(fileList) {
+    if (!fileList || fileList.length === 0) return;
+
+    const formData = new FormData();
+    for (const f of fileList) {
+        formData.append('files', f);
+    }
+
+    document.getElementById('status-text').textContent = '📤 上传文件中...';
+
+    try {
+        const resp = await fetch('/api/upload', {method: 'POST', body: formData});
+        const data = await resp.json();
+        if (data.saved && data.saved.length > 0) {
+            document.getElementById('status-text').textContent = `✅ 已添加 ${data.saved.length} 个文件，索引已重建`;
+        } else {
+            document.getElementById('status-text').textContent = '⚠️ 无有效文件被添加';
+        }
+        // 刷新模型状态
+        loadStatus();
+    } catch (e) {
+        document.getElementById('status-text').textContent = `❌ 上传失败: ${e.message}`;
+    }
+
+    // 清空 file input
+    document.getElementById('file-input').value = '';
+}
+
+// ============================================================
+// 文档管理
+// ============================================================
+async function openManage() {
+    document.getElementById('manage-modal').classList.add('show');
+    await refreshDocList();
+}
+
+function closeManage() {
+    document.getElementById('manage-modal').classList.remove('show');
+}
+
+async function refreshDocList() {
+    const list = document.getElementById('doc-list');
+    list.innerHTML = '<div class="empty-state">加载中...</div>';
+
+    try {
+        const resp = await fetch('/api/documents');
+        const data = await resp.json();
+
+        if (!data.files || data.files.length === 0) {
+            list.innerHTML = '<div class="empty-state">知识库为空，点击 Add 添加文件</div>';
+            return;
+        }
+
+        list.innerHTML = data.files.map(f => `
+            <div class="doc-item">
+                <div class="doc-info">
+                    <div class="doc-name">📄 ${f.name}</div>
+                    <div class="doc-meta">${f.size_kb} KB · ${f.modified}</div>
+                </div>
+                <button class="doc-delete" onclick="deleteDoc('${f.name}')">删除</button>
+            </div>
+        `).join('');
+    } catch (e) {
+        list.innerHTML = `<div class="empty-state">加载失败: ${e.message}</div>`;
+    }
+}
+
+async function deleteDoc(filename) {
+    if (!confirm(`确定删除「${filename}」并重建索引？`)) return;
+
+    try {
+        const resp = await fetch(`/api/documents/${encodeURIComponent(filename)}`, {method: 'DELETE'});
+        const data = await resp.json();
+        await refreshDocList();
+        loadStatus();
+    } catch (e) {
+        alert(`删除失败: ${e.message}`);
+    }
+}
+
+// ============================================================
+// 系统状态
+// ============================================================
+async function loadStatus() {
+    try {
+        const resp = await fetch('/api/status');
+        const data = await resp.json();
+        const badge = document.getElementById('model-badge');
+        if (data.model) {
+            badge.textContent = `${data.model} · ${data.files} 文件 · ${data.chunks} 段落`;
+        }
+    } catch (e) { /* ignore */ }
+}
+
+// ============================================================
+// 键盘快捷键
+// ============================================================
+document.getElementById('question-input').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        sendQuestion();
+    }
+});
+
+// 点击弹窗外关闭
+document.getElementById('manage-modal').addEventListener('click', (e) => {
+    if (e.target.id === 'manage-modal') closeManage();
+});
+
+// 初始化
+loadStatus();
+</script>
+</body>
+</html>

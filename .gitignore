@@ -1,0 +1,50 @@
+# 知识库数据（用户私有数据，不上传）
+datasets-lib/
+
+# 索引缓存（自动生成）
+.cache/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+dist/
+build/
+*.egg
+
+# 虚拟环境
+venv/
+env/
+.venv/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# 操作系统
+.DS_Store
+Thumbs.db
+
+# 模型文件（通过 HuggingFace 下载）
+*.bin
+*.safetensors
+*.gguf
+*.pt
+*.pth
+*.onnx
+
+# 测试文件
+test_*.py
+*_test.py
+tests/
+
+# 日志
+*.log
+/tmp/
+
+# 桌面快捷方式（本地配置）
+*.desktop

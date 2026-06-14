@@ -1,0 +1,5 @@
+{
+  "model": "MiniMax-M3",
+  "api_key": "YOUR_API_KEY_HERE",
+  "base_url": "https://api.minimaxi.com/v1/chat/completions"
+}
